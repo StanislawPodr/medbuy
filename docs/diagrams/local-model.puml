@@ -1,0 +1,54 @@
+@startuml
+' Local model. Translated from docs/local.dbml.
+' sqlite  = persisted on device (Room/SQLite)
+' memory  = UI reference object only, never persisted
+hide circle
+skinparam shadowing false
+skinparam linetype ortho
+skinparam defaultFontSize 11
+skinparam entityBackgroundColor<<sqlite>> #DDEBF7
+skinparam entityBorderColor<<sqlite>> #2F5597
+skinparam entityBackgroundColor<<memory>> #FCE4D6
+skinparam entityBorderColor<<memory>> #C55A11
+
+entity "shipment_method" as shipment_method <<sqlite>> {
+  * id : integer <<PK>>
+  --
+  provider_name : varchar(255)
+  provider_id : varchar(50)
+  added_at : timestamp
+}
+
+entity "media_cache" as media_cache <<sqlite>> {
+  * id : integer <<PK>>
+  --
+  media_uri_server : text <<UQ>>
+  media_uri_local : text
+  cached_at : timestamp
+}
+
+entity "system_user_keys" as system_user_keys <<sqlite>> {
+  * id : integer <<PK>>
+  --
+  session_token : varchar(255)
+}
+
+entity "payment_card" as payment_card <<memory>> {
+  * id : integer <<PK>>
+  --
+  token : varchar(255)
+  brand : varchar(30)
+  last4 : varchar(4)
+  valid_through : varchar(7)
+  name_on_card : varchar(100)
+}
+
+note bottom of system_user_keys
+  one active session per device
+end note
+
+note bottom of payment_card
+  reference only: not stored
+  in SQLite
+end note
+@enduml

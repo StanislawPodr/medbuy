@@ -1,0 +1,42 @@
+@startuml
+' Remote model: catalog. Translated from docs/server.dbml.
+hide circle
+skinparam shadowing false
+skinparam linetype ortho
+skinparam defaultFontSize 11
+
+entity "category" as category <<remote>> {
+  * id : integer <<PK>>
+  --
+  category_name : varchar(100)
+}
+
+entity "product" as product <<remote>> {
+  * id : integer <<PK>>
+  --
+  product_name : varchar(255)
+  product_number : varchar(16) <<UQ>>
+  description : text
+  category_id : integer <<FK>>
+  available_qty : integer
+  current_price : decimal(9, 2)
+}
+
+entity "media" as media <<remote>> {
+  * id : integer <<PK>>
+  --
+  media_name : varchar(255)
+  uri : varchar(255)
+}
+
+entity "product_media" as product_media <<remote>> {
+  * id : integer <<PK>>
+  --
+  product_id : integer <<FK>>
+  media_id : integer <<FK>>
+}
+
+category ||--o{ product : "1:N"
+product ||--o{ product_media : "1:N"
+media ||--o{ product_media : "1:N"
+@enduml

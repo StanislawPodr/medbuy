@@ -36,3 +36,7 @@ google-services.json
 
 # Database diagrams
 *.dbdiagram
+
+# LaTeX build files
+*.aux
+*.out

@@ -1,0 +1,36 @@
+@startuml
+' Remote model: user and addresses. Translated from docs/server.dbml.
+hide circle
+skinparam shadowing false
+skinparam linetype ortho
+skinparam defaultFontSize 11
+
+entity "system_user" as system_user <<remote>> {
+  * id : integer <<PK>>
+  --
+  name : varchar(255)
+  surname : varchar(255)
+  email : varchar(255) <<UQ>>
+  phone : varchar(13)
+  password_hash : varchar(60)
+}
+
+entity "address" as address <<remote>> {
+  * id : integer <<PK>>
+  --
+  city : varchar(80)
+  postal_code : varchar(30)
+  building_number : varchar(10)
+  street : varchar(120)
+}
+
+entity "user_address" as user_address <<remote>> {
+  * id : integer <<PK>>
+  --
+  user_id : integer <<FK>>
+  address_id : integer <<FK>>
+}
+
+system_user ||--o{ user_address : "1:N"
+address ||--o{ user_address : "1:N"
+@enduml

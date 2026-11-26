@@ -1,0 +1,65 @@
+@startuml
+' Remote model: cart, orders, order items and delivery (target state).
+' Referenced tables are shown with PK only; full definitions are in other figures.
+hide circle
+skinparam shadowing false
+skinparam linetype ortho
+skinparam defaultFontSize 11
+
+entity "system_user" as system_user <<remote>> {
+  * id : integer <<PK>>
+}
+
+entity "product" as product <<remote>> {
+  * id : integer <<PK>>
+}
+
+entity "address" as address <<remote>> {
+  * id : integer <<PK>>
+}
+
+entity "shipment_method" as shipment_method <<remote>> {
+  * id : integer <<PK>>
+  --
+  provider_name : varchar(255)
+  provider_id : varchar(50)
+  added_at : timestamp
+}
+
+entity "cart" as cart <<remote>> {
+  * id : integer <<PK>>
+  --
+  user_id : integer <<FK>>
+  product_id : integer <<FK>>
+  quantity : integer
+  created_at : timestamp
+}
+
+entity "order (orders)" as orders <<remote>> {
+  * id : integer <<PK>>
+  --
+  order_number : integer <<UQ>>
+  user_id : integer <<FK>>
+  address_id : integer <<FK>>
+  shipment_method_id : integer <<FK>>
+  price_dollars : decimal(9, 2)
+  ordered_at : timestamp
+}
+
+entity "order_item" as order_item <<remote>> {
+  * id : integer <<PK>>
+  --
+  order_id : integer <<FK>>
+  product_id : integer <<FK>>
+  quantity : integer
+  price_dollars : decimal(9, 2)
+}
+
+system_user ||--o{ cart : "1:N"
+product ||--o{ cart : "1:N"
+system_user ||--o{ orders : "1:N"
+address ||--o{ orders : "1:N"
+shipment_method ||--o{ orders : "1:N"
+orders ||--o{ order_item : "1:N"
+product ||--o{ order_item : "1:N"
+@enduml

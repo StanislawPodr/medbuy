@@ -1,0 +1,361 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+% Babel 26.x in this TeX Live distribution cannot load Polish via the option;
+% importing the locale explicitly gives Polish captions and passes UTF-8 text.
+\usepackage{babel}
+\babelprovide[import]{polish}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parskip}{0.4em}
+\setlength{\tabcolsep}{3pt}
+\setlength{\emergencystretch}{1em}
+\renewcommand{\arraystretch}{1.12}
+\renewcommand{\figurename}{Rysunek}
+\renewcommand{\tablename}{Tabela}
+\newcommand{\T}[1]{\texttt{#1}}
+
+\title{\textbf{Specyfikacja produktu}\\[2mm]MedBuy -- zakupy sprzętu medycznego\\klient Android}
+\author{}
+\date{}
+
+\begin{document}
+\sloppy
+\maketitle
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}p{3.1cm}p{13cm}@{}}
+\toprule
+Dokument & Specyfikacja produktu i danych \\
+Wersja / data & 1.0 / 26.11.2026 \\
+Status & Specyfikacja wdrożeniowa \\
+Zakres & Klient Android oraz dane widoczne po stronie klienta \\
+Odbiorcy & Produkt / biznes, frontend Android, backend, QA \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Cel i zakres}
+
+MedBuy to aplikacja do zakupów sprzętu medycznego. Kupujący przegląda ofertę, wybiera produkty, składa zamówienie na wskazany adres, opłaca je i wskazuje metodę dostawy. Aplikacja jest klientem API: dane katalogu, konta i zamówień pozostają na serwerze; na urządzeniu zapisywany jest token sesji, metadane dostawy oraz cache multimediów.
+
+\section{Słownik:}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Role biznesowe i ich odwzorowanie w modelu danych.}
+\begin{tabular}{@{}p{2.9cm}p{3.6cm}p{2.4cm}p{7.2cm}@{}}
+\toprule
+Pojęcie biznesowe & Obiekt w modelu & Dane & Rola w aplikacji \\
+\midrule
+Kupujący & \T{system\_user} & serwer & konto i dane kontaktowe użytkownika \\
+Sesja & \T{system\_user\_keys} & urządzenie & token uwierzytelniający zapisany lokalnie \\
+Kategoria & \T{category} & serwer & grupowanie produktów w katalogu \\
+Produkt & \T{product} & serwer & nazwa, numer katalogowy, opis, cena, dostępność \\
+Multimedia & \T{media}, \T{product\_media} & serwer + cache & zdjęcia i pozostałe media produktu \\
+Adres dostawy & \T{address}, \T{user\_address} & serwer & adresy przypisane do kupującego \\
+Koszyk & \T{cart} & serwer & wybór produktów przed zamówieniem \\
+Zamówienie & \T{order} & serwer & numer, cena, adres, data i metoda dostawy \\
+Pozycja zamówienia & \T{order\_item} & serwer & produkt, ilość i cena w zamówieniu \\
+Płatność & \T{payment\_card} & pamięć & token karty oraz podsumowanie karty w UI \\
+Dostawa & \T{shipment\_method} & serwer + urządzenie & metadane dostawcy wybranej metody dostawy \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Kluczowe pola.}
+\begin{tabular}{@{}p{4.6cm}p{11.5cm}@{}}
+\toprule
+Pole & Znaczenie \\
+\midrule
+\T{product\_number} & numer katalogowy sprzętu \\
+\T{available\_qty} & dostępna ilość produktu \\
+\T{current\_price} & bieżąca cena w ofercie \\
+\T{price\_dollars} & cena zapisana w pozycji zamówienia (USD) \\
+\T{quantity} & liczba sztuk produktu w koszyku i zamówieniu \\
+\T{order\_number} & numer zamówienia \\
+\T{shipment\_method\_id} & wybrana metoda dostawy \\
+\T{created\_at}, \T{ordered\_at} & data dodania do koszyka / złożenia zamówienia \\
+\T{email}, \T{phone} & dane kontaktowe kupującego \\
+\T{password\_hash} & hash hasła -- wyłącznie po stronie serwera \\
+\T{token} & token płatności z bramki, zamiast danych karty \\
+\T{brand}, \T{last4}, \T{valid\_through} & podsumowanie karty prezentowane w interfejsie \\
+\T{session\_token} & token sesji przechowywany na urządzeniu \\
+\T{provider\_name}, \T{provider\_id} & nazwa i identyfikator dostawcy dostawy \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Widoki i przepływ zakupu (MVP)}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Widoki aplikacji i dane, z których korzystają.}
+\begin{tabular}{@{}p{4.3cm}p{7cm}p{4.8cm}@{}}
+\toprule
+Widok & Dane źródłowe & Wymaganie \\
+\midrule
+Logowanie & \T{system\_user}, \T{session\_token} & FR-01 \\
+Katalog i kategorie & \T{category}, \T{product} & FR-02 \\
+Szczegół produktu i media & \T{product}, \T{media}, \T{media\_cache} & FR-03 \\
+Koszyk & \T{cart}, \T{product} & FR-04 \\
+Adresy kupującego & \T{address}, \T{user\_address} & FR-05 \\
+Podsumowanie zamówienia i płatność & \T{order}, \T{order\_item}, \T{payment\_card} & FR-06, FR-07 \\
+Dostawa & \T{shipment\_method} & FR-08 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent Przepływ zakupu:
+
+\begin{enumerate}
+\item Kupujący loguje się; aplikacja otrzymuje i zapisuje token sesji.
+\item Przegląda katalog oraz multimedia produktów; obrazy są buforowane na urządzeniu.
+\item Dodaje wybrane produkty do koszyka z określoną ilością (\T{cart.quantity}).
+\item Wybiera adres dostawy z listy adresów przypisanych do konta.
+\item Składa zamówienie z pozycjami produktów, numerem, ceną, adresem i metodą dostawy; płaci tokenem karty.
+\item Aplikacja odczytuje wybraną metodę dostawy z lokalnej kopii i wyświetla nazwę dostawcy.
+\end{enumerate}
+
+\section{Wymagania funkcjonalne}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Wymagania funkcjonalne MVP.}
+\begin{tabular}{@{}p{1.3cm}p{10.4cm}p{4.4cm}@{}}
+\toprule
+ID & Wymaganie & Dane \\
+\midrule
+FR-01 & Uwierzytelnienie kupującego i zapis tokenu sesji & \T{system\_user}, \T{session\_token} \\
+FR-02 & Prezentacja kategorii i produktów z ceną oraz dostępnością & \T{category}, \T{product} \\
+FR-03 & Prezentacja multimediów produktu z buforowaniem plików & \T{media}, \T{media\_cache} \\
+FR-04 & Dodawanie produktów do koszyka z ilością i odczyt koszyka & \T{cart}, \T{product} \\
+FR-05 & Zarządzanie adresami kupującego & \T{address}, \T{user\_address} \\
+FR-06 & Złożenie zamówienia z pozycjami, numerem, ceną, adresem i metodą dostawy & \T{order}, \T{order\_item} \\
+FR-07 & Płatność tokenem bez zapisywania danych karty & \T{payment\_card} \\
+FR-08 & Wybór i prezentacja metody dostawy & \T{shipment\_method} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Wymagania niefunkcjonalne i ograniczenia}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Wymagania niefunkcjonalne.}
+\begin{tabular}{@{}p{1.3cm}p{14.8cm}@{}}
+\toprule
+ID & Wymaganie \\
+\midrule
+NFR-01 & \T{password\_hash} nie jest udostępniany klientowi. \T{session\_token} nie jest logowany i jest przechowywany w bezpiecznym magazynie urządzenia. \\
+NFR-02 & Aplikacja nie zapisuje numeru karty ani CVC -- dostępny jest wyłącznie token oraz dane podsumowania karty. \\
+NFR-03 & Dane trwałe przetrwają restart aplikacji; cache multimediów jest usuwalny i odtwarzany z serwera; \T{payment\_card} istnieje tylko w pamięci. \\
+NFR-04 & Cache multimediów jest kluczowany adresem URI z serwera; duplikaty tego samego URI są niedopuszczalne. \\
+NFR-05 & Kontrakt API definiuje DTO i mappery dla wszystkich encji opisanych w sekcji~\ref{sec:arch} i jest wdrożony przed integracją klienta. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Architektura danych: co jest gdzie}\label{sec:arch}
+
+Serwer jest właścicielem danych biznesowych. Urządzenie przechowuje wyłącznie dane pomocnicze: token sesji, metadane dostawy oraz wymienny cache multimediów.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Nośniki danych.}
+\begin{tabular}{@{}p{1.5cm}p{3.2cm}p{11.4cm}@{}}
+\toprule
+Znacznik & Zakres & Nośnik / charakter danych \\
+\midrule
+\mbox{[S]} & zdalne & baza serwerowa; dane pobierane przez klienta przez API \\
+\mbox{[L]} & lokalne trwałe & urządzenie, SQLite; przetrwa restart aplikacji \\
+\mbox{[C]} & lokalna kopia & pliki/cache multimediów; odtwarzana z [S] \\
+\mbox{[P]} & lokalne nietrwałe & obiekty w pamięci procesu/interfejsu; brak zapisu \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Model serwerowy [S]}
+
+Model obejmuje jedenaście tabel. Klucze główne są liczbami całkowitymi, kolumny biznesowe mają ograniczenie \T{NOT NULL}, a relacje mają kardynalność 1:N. Każdy klucz obcy jest indeksowany; reguły usuwania określa.
+\subsubsection{Katalog produktów}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=8.2cm]{diagrams/remote-catalog}
+\caption{Katalog produktów: kategoria, produkt, multimedia. Relacja produkt--media jest realizowana przez tabelę łączącą \T{product\_media}.}
+\label{fig:katalog}
+\end{figure}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Tabele katalogu.}
+\begin{tabular}{@{}p{3cm}p{8.1cm}p{5cm}@{}}
+\toprule
+Tabela & Kolumny (typ; ograniczenie) & Relacje \\
+\midrule
+\T{category}
+& \T{id} (integer; PK), \T{category\_name} (varchar(100); NOT NULL)
+& 1:N $\to$ \T{product} \\
+\T{product}
+& \T{id} (integer; PK), \T{product\_name} (varchar(255); NOT NULL), \T{product\_number} (varchar(16); NOT NULL, UNIQUE), \T{description} (text), \T{category\_id} (integer; FK), \T{available\_qty} (integer; NOT NULL), \T{current\_price} (decimal(9,2); NOT NULL)
+& N:1 $\to$ \T{category}, 1:N $\to$ \T{product\_media}, 1:N $\to$ \T{cart}, 1:N $\to$ \T{order\_item} \\
+\T{media}
+& \T{id} (integer; PK), \T{media\_name} (varchar(255); NOT NULL), \T{uri} (varchar(255); NOT NULL)
+& 1:N $\to$ \T{product\_media} \\
+\T{product\_media}
+& \T{id} (integer; PK), \T{product\_id} (integer; FK), \T{media\_id} (integer; FK)
+& N:1 $\to$ \T{product}, N:1 $\to$ \T{media} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Użytkownik i adresy}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=9cm]{diagrams/remote-user}
+\caption{Użytkownik i adresy: przypisanie adresów przez tabelę \T{user\_address}.}
+\label{fig:user}
+\end{figure}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Tabele użytkownika i adresów.}
+\begin{tabular}{@{}p{3cm}p{8.1cm}p{5cm}@{}}
+\toprule
+Tabela & Kolumny (typ; ograniczenie) & Relacje \\
+\midrule
+\T{system\_user}
+& \T{id} (integer; PK), \T{name} (varchar(255); NOT NULL), \T{surname} (varchar(255); NOT NULL), \T{email} (varchar(255); NOT NULL, UNIQUE), \T{phone} (varchar(13); NOT NULL), \T{password\_hash} (varchar(60); NOT NULL)
+& 1:N $\to$ \T{user\_address}, \T{cart}, \T{order} \\
+\T{address}
+& \T{id} (integer; PK), \T{city} (varchar(80); NOT NULL), \T{postal\_code} (varchar(30); NOT NULL), \T{building\_number} (varchar(10); NOT NULL), \T{street} (varchar(120); NOT NULL)
+& 1:N $\to$ \T{user\_address}, \T{order} \\
+\T{user\_address}
+& \T{id} (integer; PK), \T{user\_id} (integer; FK), \T{address\_id} (integer; FK)
+& N:1 $\to$ \T{system\_user}, N:1 $\to$ \T{address} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Koszyk, zamówienie i dostawa}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=12.5cm]{diagrams/remote-orders}
+\caption{Koszyk, zamówienie i dostawa. Tabele \T{system\_user}, \T{product} i \T{address} pokazano tylko z kluczem głównym; Fizyczna nazwa tabeli \T{order} to \T{orders}.}
+\label{fig:orders}
+\end{figure}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Tabele koszyka, zamówienia i dostawy.}
+\begin{tabular}{@{}p{3cm}p{8.1cm}p{5cm}@{}}
+\toprule
+Tabela & Kolumny (typ; ograniczenie) & Relacje \\
+\midrule
+\T{cart}
+& \T{id} (integer; PK), \T{user\_id} (integer; FK), \T{product\_id} (integer; FK), \T{quantity} (integer; NOT NULL, domyślnie 1), \T{created\_at} (timestamp; NOT NULL)
+& N:1 $\to$ \T{system\_user}, N:1 $\to$ \T{product}; UNIQUE(\T{user\_id}, \T{product\_id}) \\
+\T{shipment\_method}
+& \T{id} (integer; PK), \T{provider\_name} (varchar(255); NOT NULL), \T{provider\_id} (varchar(50); NOT NULL), \T{added\_at} (timestamp; NOT NULL)
+& 1:N $\to$ \T{order} \\
+\T{order} (\T{orders})
+& \T{id} (integer; PK), \T{order\_number} (integer; NOT NULL, UNIQUE), \T{user\_id} (integer; FK), \T{address\_id} (integer; FK), \T{shipment\_method\_id} (integer; FK), \T{price\_dollars} (decimal(9,2); NOT NULL), \T{ordered\_at} (timestamp; NOT NULL)
+& N:1 $\to$ \T{system\_user}, \T{address}, \T{shipment\_method}; 1:N $\to$ \T{order\_item} \\
+\T{order\_item}
+& \T{id} (integer; PK), \T{order\_id} (integer; FK), \T{product\_id} (integer; FK), \T{quantity} (integer; NOT NULL), \T{price\_dollars} (decimal(9,2); NOT NULL)
+& N:1 $\to$ \T{order}, N:1 $\to$ \T{product}; UNIQUE(\T{order\_id}, \T{product\_id}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Model lokalny [L], [C], [P]}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=14.5cm]{diagrams/local-model}
+\caption{Model lokalny: niebieskie encje są zapisywane w SQLite, pomarańczowa \T{payment\_card} istnieje wyłącznie w pamięci. \T{system\_user\_keys} ma jeden wiersz odpowiadający aktywnej sesji urządzenia.}
+\label{fig:local}
+\end{figure}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Encje lokalne.}
+\begin{tabular}{@{}p{4cm}p{7cm}p{1.1cm}p{4cm}@{}}
+\toprule
+Encja & Kolumny (typ; ograniczenie) & Status & Przeznaczenie \\
+\midrule
+\T{shipment\_method}
+& \T{id} (integer; PK), \T{provider\_name} (varchar(255); NOT NULL), \T{provider\_id} (varchar(50); NOT NULL), \T{added\_at} (timestamp; NOT NULL)
+& [L]
+& lokalna kopia metod dostawy \\
+\T{media\_cache}
+& \T{id} (integer; PK), \T{media\_uri\_server} (text; NOT NULL, UNIQUE), \T{media\_uri\_local} (text; NOT NULL), \T{cached\_at} (timestamp; NOT NULL)
+& [C]
+& mapa URI serwerowego na lokalny plik multimediów \\
+\T{system\_user\_keys}
+& \T{id} (integer; PK), \T{session\_token} (varchar(255); NOT NULL)
+& [L]
+& token bieżącej sesji; przypisanie do konta po stronie serwera \\
+\T{payment\_card}
+& \T{id} (integer; PK), \T{token} (varchar(255)), \T{brand} (varchar(30)), \T{last4} (varchar(4)), \T{valid\_through} (varchar(7), RRRR-MM), \T{name\_on\_card} (varchar(100))
+& [P]
+& obiekt referencyjny UI \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Przepływ danych między warstwami}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Mapowanie danych lokalnych i zdalnych.}
+\begin{tabular}{@{}p{6.3cm}p{3.4cm}p{1.4cm}p{4.9cm}@{}}
+\toprule
+Dane lokalne & Źródło zdalne & Kierunek & Uwagi \\
+\midrule
+\T{media\_cache.}\allowbreak\hspace{0pt}\T{media\_uri\_server} & \T{media.uri} & [S] $\to$ [C] & klucz wpisu w cache \\
+\T{media\_cache.}\allowbreak\hspace{0pt}\T{media\_uri\_local} & -- & [C] & lokalna kopia pliku; odtwarzana z serwera \\
+\T{system\_user\_keys.}\allowbreak\hspace{0pt}\T{session\_token} & uwierzytelnianie użytkownika & [S] $\to$ [L] & dane wrażliwe; przypisanie tokenu do konta po stronie serwera \\
+\T{shipment\_method} & \T{shipment\_method} & [S] $\to$ [L] & lokalna kopia metod dostawy \\
+\T{payment\_card.token} & bramka płatności & [S] $\to$ [P] & tylko token; brak zapisu na urządzeniu \\
+produkty, koszyk, zamówienia & \T{product}, \T{cart}, \T{orders}, \T{order\_item} & [S] $\to$ [P] & brak trwałych tabel lokalnych; dane w pamięci procesu \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Wymagania wdrożeniowe}\label{sec:wdrozenie}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Specyfikacja docelowa -- obowiązuje przy wdrożeniu.}
+\begin{tabular}{@{}p{3.2cm}p{12.9cm}@{}}
+\toprule
+Obszar & Specyfikacja \\
+\midrule
+Kolumny & Klucze główne \T{INTEGER PRIMARY KEY}. Kolumny biznesowe \T{NOT NULL}; pusty może być wyłącznie \T{product.description}. Wartości liczbowe dodatnie: \T{available\_qty} $\ge 0$, \T{quantity} $\ge 1$, \T{current\_price} $\ge 0$, \T{price\_dollars} $\ge 0$. \\
+Indeksy i unikalność & Indeks na każdym kluczu obcym. \T{UNIQUE}: \T{product.product\_number}, \T{system\_user.email}, \T{orders.order\_number}, \T{cart(user\_id, product\_id)}, \T{order\_item(order\_id, product\_id)}, \T{media\_cache.media\_uri\_server}. \\
+Usuwanie & \T{ON DELETE RESTRICT} dla \T{product}, \T{category}, \T{system\_user} i \T{address}. \T{ON DELETE CASCADE} dla \T{order\_item} względem \T{orders} oraz \T{product\_media} względem \T{product}. \\
+Zamówienie & \T{orders} nie zawiera \T{product\_id}. Pozycje zapisane są w \T{order\_item} z ilością i ceną z momentu zakupu. \T{order\_number} generuje serwer. Wybrana metoda dostawy zapisana jest w \T{orders.shipment\_method\_id}. \\
+Dostawa & Serwerowa tabela \T{shipment\_method} jest źródłem metod dostawy. Lokalna tabela o tej samej nazwie przechowuje jej kopię, odświeżaną przy każdym otwarciu koszyka. \\
+Koszyk & Dodanie tego samego produktu przez użytkownika aktualizuje \T{cart.quantity}, nie tworzy nowego wiersza. \\
+Sesja & Urządzenie przechowuje jeden wiersz \T{system\_user\_keys} bez \T{user\_id}. Token zapisany jest w bezpiecznym magazynie systemu Android i usuwany przy wylogowaniu. \\
+Płatność & \T{payment\_card} pozostaje w pamięci procesu. Na urządzeniu nie zapisuje się numeru karty, CVC ani tokenu płatności. \\
+Nazewnictwo & Nazwa logiczna encji to \T{order}, fizyczna nazwa tabeli w bazie i kontrakcie API to \T{orders}. W Room: \T{@Entity(tableName = "orders")}. \\
+API & Kontrakt w wersji v1 definiuje DTO i mappery dla wszystkich encji z sekcji~\ref{sec:arch}. Klient nie otrzymuje \T{password\_hash}. \\
+Cache & \T{media\_cache} przechowuje wpisy z \T{UNIQUE} na URI serwerowym. Ważność wpisu: 7 dni. Przekroczenie 100 MB usuwa najstarsze wpisy. Usunięcie cache nie wymaga migracji bazy. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
