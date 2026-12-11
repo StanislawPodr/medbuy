@@ -1,6 +1,6 @@
 # LabNest (medbuy): ViewModele
 
-Opis wszystkich ViewModeli w aplikacji (`app/src/main/java/com/medbuy/ui`). Stan na dziś: 5 ViewModeli.
+na dziś: 5 ViewModeli.
 
 | ViewModel | Plik | Ekran / użycie | Zależności |
 |---|---|---|---|
